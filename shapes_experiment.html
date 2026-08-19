@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Let's Experiment With Shapes!</title>
+    
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap');
+        
+        body, html {
+            font-family: 'Nunito', sans-serif;
+            background-color: #1e1e24; /* Elegant dark backdrop for the scaled app */
+            -webkit-tap-highlight-color: transparent;
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden; /* NO SCROLLING */
+        }
+
+        .canvas-grid {
+            background-size: 40px 40px;
+            background-image: 
+              linear-gradient(to right, rgba(99, 102, 241, 0.05) 2px, transparent 2px),
+              linear-gradient(to bottom, rgba(99, 102, 241, 0.05) 2px, transparent 2px);
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            appearance: none;
+            width: 52px;
+            height: 52px;
+            background: white;
+            border: 6px solid #6d28d9;
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(109, 40, 217, 0.3);
+            transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        input[type=range]::-webkit-slider-thumb:active {
+            transform: scale(1.15);
+            background: #f5f3ff;
+        }
+        
+        .dot-shadow {
+            box-shadow: 
+                inset -3px -3px 6px rgba(0,0,0,0.25),
+                inset 3px 3px 6px rgba(255,255,255,0.7),
+                0 6px 12px rgba(0,0,0,0.15);
+        }
+    </style>
+</head>
+<body className="text-gray-800 selection:bg-indigo-200">
+    <div id="root" className="w-full h-full"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useRef } = React;
+
+        const sq3 = 1.73205;
+        const pts = {
+            1: [[0,0]],
+            2: [[-1,0], [1,0]],
+            3: [[0,-1], [-1,1], [1,1]],
+            4: [[-1,-1], [1,-1], [-1,1], [1,1]],
+            5: [[0,-1.5], [-1.5,-0.2], [1.5,-0.2], [-0.9,1.5], [0.9,1.5]], 
+            6: [[0,-1.5], [-1,0.2], [1,0.2], [-2,1.9], [0,1.9], [2,1.9]], 
+            7: [[0,0], [-2,0], [2,0], [-1,-sq3], [1,-sq3], [-1,sq3], [1,sq3]], 
+            8: [[-1.5,-1.5], [0.5,-1.5], [-1.5,0.5], [0.5,0.5], [2.5,-0.5], [-2.5,1.5], [1.5,2.5], [-0.5,2.5]],
+            9: [[-2,-2], [0,-2], [2,-2], [-2,0], [0,0], [2,0], [-2,2], [0,2], [2,2]], 
+            10: [[0,-2.5], [-1,-0.8], [1,-0.8], [-2,0.9], [0,0.9], [2,0.9], [-3,2.6], [-1,2.6], [1,2.6], [3,2.6]], 
+            11: [[0,-2.5], [-1,-0.8], [1,-0.8], [-2,0.9], [0,0.9], [2,0.9], [-3,2.6], [-1,2.6], [1,2.6], [3,2.6], [0, 4.3]], 
+            12: [[-3,-1], [-1,-1], [1,-1], [3,-1], [-3,1], [-1,1], [1,1], [3,1], [-1, -3], [1,-3], [-1, 3], [1, 3]],
+            13: [[0,0], [-2,0], [2,0], [-1,-sq3], [1,-sq3], [-1,sq3], [1,sq3], [-3,-sq3], [3,-sq3], [0,-sq3*2], [-3,sq3], [3,sq3], [0,sq3*2]],
+            14: [[-3,-2], [-1,-2], [1,-2], [3,-2], [-2,0], [0,0], [2,0], [-3,2], [-1,2], [1,2], [3,2], [-1, -4], [1, -4], [0, 4]],
+            15: [[0,-3.5], [-1,-1.8], [1,-1.8], [-2,-0.1], [0,-0.1], [2,-0.1], [-3,1.6], [-1,1.6], [1,1.6], [3,1.6], [-4,3.3], [-2,3.3], [0,3.3], [2,3.3], [4,3.3]], 
+            16: [[-3,-3], [-1,-3], [1,-3], [3,-3], [-3,-1], [-1,-1], [1,-1], [3,-1], [-3,1], [-1,1], [1,1], [3,1], [-3,3], [-1,3], [1,3], [3,3]], 
+            17: [[0,0], [2,0], [-2,0], [4,0], [-4,0], [0,2], [0,-2], [0,4], [0,-4], [2,2], [-2,-2], [2,-2], [-2,2], [4,4], [-4,-4], [4,-4], [-4,4]], 
+            18: [[-2.5,-4], [-0.5,-4], [1.5,-4], [3.5,-4], [-2.5,-2], [-0.5,-2], [1.5,-2], [3.5,-2], [-2.5,0], [-0.5,0], [1.5,0], [3.5,0], [-2.5,2], [-0.5,2], [1.5,2], [3.5,2], [-0.5, 4], [1.5, 4]], 
+            19: [
+                [0,0], 
+                [-2,0], [2,0], [-1,-sq3], [1,-sq3], [-1,sq3], [1,sq3], 
+                [-4,0], [4,0], [-2,-sq3*2], [2,-sq3*2], [-2,sq3*2], [2,sq3*2], 
+                [-3,-sq3], [3,-sq3], [-3,sq3], [3,sq3], [0,-sq3*2], [0,sq3*2] 
+            ]
+        };
+
+        const getInfo = (n) => {
+            if (n === 1) return { title: "A Single Dot", eq: "1", type: "Point" };
+            if (n === 3) return { title: "Triangular Number", eq: "1 + 2 = 3", type: "Triangle" };
+            if (n === 4) return { title: "Perfect Square", eq: "2 × 2 = 4", type: "Square" };
+            if (n === 6) return { title: "Triangular Number", eq: "1 + 2 + 3 = 6", type: "Triangle" };
+            if (n === 9) return { title: "Perfect Square", eq: "3 × 3 = 9", type: "Square" };
+            if (n === 10) return { title: "Triangular Number", eq: "1 + 2 + 3 + 4 = 10", type: "Triangle" };
+            if (n === 15) return { title: "Triangular Number", eq: "1 + 2 + 3 + 4 + 5 = 15", type: "Triangle" };
+            if (n === 16) return { title: "Perfect Square", eq: "4 × 4 = 16", type: "Square" };
+            if (n === 19) return { title: "Hexagonal Number", eq: "1 + 6 + 12 = 19", type: "Hexagon" };
+            
+            return { title: "Experimenting", eq: `${n} dots`, type: "Pattern" };
+        };
+
+        const speak = (text) => {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const msg = new SpeechSynthesisUtterance(text);
+                window.speechSynthesis.speak(msg);
+            }
+        };
+
+        function App() {
+            const [num, setNum] = useState(1);
+            const [autoPlay, setAutoPlay] = useState(false);
+            const [discovery, setDiscovery] = useState(null);
+            const [predictMode, setPredictMode] = useState(false);
+            const [showAiHint, setShowAiHint] = useState(false);
+            
+            const [isDesktop, setIsDesktop] = useState(window.innerWidth >= window.innerHeight);
+            const [scale, setScale] = useState(1);
+
+            useEffect(() => {
+                const update = () => {
+                    const w = window.innerWidth;
+                    const h = window.innerHeight;
+                    const desk = w >= h;
+                    setIsDesktop(desk);
+                    if (desk) {
+                        setScale(Math.min(w / 1600, h / 900));
+                    } else {
+                        setScale(Math.min(w / 900, h / 1600));
+                    }
+                };
+                window.addEventListener('resize', update);
+                update();
+                return () => window.removeEventListener('resize', update);
+            }, []);
+
+            const goals = ['square', 'triangle', 'hexagon'];
+            const [challengeIdx, setChallengeIdx] = useState(0);
+            const goal = goals[challengeIdx];
+
+            const info = getInfo(num);
+            const isSpecial = info.type !== "Pattern" && info.type !== "Point";
+            const infoForNext = getInfo(num + 1 > 19 ? 1 : num + 1);
+
+            useEffect(() => {
+                if (!autoPlay) return;
+                const milestones = [1, 3, 4, 6, 9, 10, 15, 16, 19];
+                let idx = milestones.indexOf(num);
+                if (idx === -1) idx = milestones.findIndex(m => m > num);
+                if (idx === -1) idx = 0;
+                
+                const interval = setInterval(() => {
+                    idx = (idx + 1) % milestones.length;
+                    setNum(milestones[idx]);
+                }, 3000);
+                return () => clearInterval(interval);
+            }, [autoPlay, num]);
+
+            useEffect(() => {
+                let text = null;
+                if (num === 9 || num === 4 || num === 16) text = "✨ You found a square!";
+                else if (num === 3 || num === 6 || num === 10 || num === 15) text = "🔺 You found a triangle!";
+                else if (num === 19) text = "⬡ You found a hexagon!";
+                
+                if (text) {
+                    setDiscovery(text);
+                    const t = setTimeout(() => setDiscovery(null), 3000);
+                    return () => clearTimeout(t);
+                } else {
+                    setDiscovery(null);
+                }
+            }, [num]);
+
+            useEffect(() => {
+                if (goal === 'square' && (num === 4 || num === 9 || num === 16)) {
+                    setTimeout(() => setChallengeIdx((c) => (c + 1) % goals.length), 4000);
+                } else if (goal === 'triangle' && (num === 3 || num === 6 || num === 10 || num === 15)) {
+                    setTimeout(() => setChallengeIdx((c) => (c + 1) % goals.length), 4000);
+                } else if (goal === 'hexagon' && num === 19) {
+                    setTimeout(() => setChallengeIdx((c) => (c + 1) % goals.length), 4000);
+                }
+            }, [num, goal]);
+
+            const renderHeader = () => (
+                <header className={`flex-shrink-0 flex ${isDesktop ? 'flex-row justify-between items-end' : 'flex-col items-center text-center'} w-full`}>
+                    <div>
+                        <h1 className={`${isDesktop ? 'text-6xl' : 'text-7xl'} font-black text-indigo-950 mb-4 drop-shadow-sm leading-tight`}>Let's Experiment With Shapes! 🔬</h1>
+                        <p className={`text-indigo-600 font-bold ${isDesktop ? 'text-2xl' : 'text-3xl'} bg-indigo-50 inline-block px-6 py-2 rounded-full shadow-sm`}>
+                            Drag the slider and watch the dots discover their shape.
+                        </p>
+                    </div>
+                    <button onClick={() => speak("Drag the slider slowly. Watch how the dots reorganize themselves. At nine, they form a perfect three-by-three square. Add one more dot, and something interesting happens — the dots can now form a triangle.")} className={`flex flex-shrink-0 items-center gap-3 text-indigo-600 font-bold bg-white ${isDesktop ? 'px-6 py-4 text-xl mt-0' : 'px-8 py-5 text-2xl mt-6'} rounded-2xl shadow-sm border border-indigo-100 hover:bg-indigo-50 transition-all hover:-translate-y-1`}>
+                        <i className="fas fa-volume-up"></i> Listen to AI
+                    </button>
+                </header>
+            );
+
+            const renderCanvas = () => {
+                const layout = pts[num];
+                let cx = 0, cy = 0;
+                let minX = 0, maxX = 0, minY = 0, maxY = 0;
+                if (layout) {
+                    layout.forEach(p => {
+                        cx += p[0]; cy += p[1];
+                        if (p[0] < minX) minX = p[0];
+                        if (p[0] > maxX) maxX = p[0];
+                        if (p[1] < minY) minY = p[1];
+                        if (p[1] > maxY) maxY = p[1];
+                    });
+                    cx /= layout.length; cy /= layout.length;
+                }
+                
+                // FIXED SCALING SIZES! Increased sizes for mobile so dots are huge and gorgeous.
+                const s_unit = isDesktop ? 40 : 50; 
+                const dotSize = isDesktop ? 52 : 64;
+                
+                const outlineW = (maxX - minX) * s_unit + dotSize * 2; 
+                const outlineH = (maxY - minY) * s_unit + dotSize * 2;
+
+                return (
+                    <div className={`w-full bg-white/80 backdrop-blur-xl ${isDesktop ? 'flex-1' : 'flex-1 min-h-[500px]'} rounded-[3rem] shadow-[0_15px_40px_rgb(99,102,241,0.08)] border-[6px] border-white overflow-hidden canvas-grid relative flex items-center justify-center`}>
+                        
+                        <div 
+                            className={`absolute rounded-[2.5rem] border-4 border-indigo-300 transition-all duration-[800ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] ${isSpecial ? 'opacity-100 scale-100' : 'opacity-0 scale-[0.85]'}`}
+                            style={{
+                                width: outlineW,
+                                height: outlineH,
+                                boxShadow: '0 0 35px rgba(99,102,241,0.35), inset 0 0 30px rgba(99,102,241,0.15)',
+                                transform: `translate(-50%, -50%) scale(${isSpecial ? 1 : 0.85})`,
+                                left: '50%',
+                                top: '50%'
+                            }}
+                        />
+
+                        <div className="absolute top-1/2 left-1/2" style={{ width: 0, height: 0 }}>
+                            {Array.from({length: 19}).map((_, i) => {
+                                const id = i + 1;
+                                const isVisible = id <= num;
+                                const pos = isVisible ? layout[id - 1] : [0, 0]; 
+                                
+                                const x = isVisible ? (pos[0] - cx) * s_unit : (Math.random() * 80 - 40);
+                                const y = isVisible ? (pos[1] - cy) * s_unit : -500; 
+                                
+                                const c1 = id % 2 === 0 ? '#a78bfa' : '#c084fc';
+                                const c2 = id % 3 === 0 ? '#5b21b6' : '#7e22ce';
+
+                                return (
+                                    <div 
+                                        key={id}
+                                        className="absolute rounded-full transition-all duration-[750ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] dot-shadow"
+                                        style={{
+                                            width: dotSize,
+                                            height: dotSize,
+                                            background: `radial-gradient(circle at 35% 35%, ${c1}, ${c2})`,
+                                            transform: `translate(calc(-50% + ${x}px), calc(-50% + ${y}px)) scale(${isVisible ? 1 : 0.01})`,
+                                            opacity: isVisible ? 1 : 0,
+                                            zIndex: isVisible ? 10 + id : 0
+                                        }}
+                                    />
+                                )
+                            })}
+                        </div>
+
+                        <div className={`absolute bottom-8 bg-white/95 px-8 py-4 rounded-full shadow-2xl border border-indigo-100 font-extrabold text-indigo-800 ${isDesktop ? 'text-3xl' : 'text-4xl'} transition-all duration-500 transform ${discovery ? 'translate-y-0 opacity-100 scale-100' : 'translate-y-12 opacity-0 scale-95 pointer-events-none'} z-20`}>
+                            {discovery}
+                        </div>
+                    </div>
+                );
+            };
+
+            const renderControls = () => (
+                <div className={`bg-white ${isDesktop ? 'p-10' : 'p-8'} rounded-[3rem] shadow-sm border border-indigo-50 flex flex-col items-center flex-shrink-0 w-full`}>
+                    <div className={`${isDesktop ? 'text-xl' : 'text-2xl'} font-black text-gray-400 uppercase tracking-[0.2em] mb-4`}>Number of Dots</div>
+                    <div className={`${isDesktop ? 'text-[10rem]' : 'text-[8rem]'} font-black text-indigo-950 ${isDesktop ? 'mb-12' : 'mb-8'} leading-none drop-shadow-sm`}>{num}</div>
+                    
+                    <div className="w-full relative px-8">
+                        <input 
+                            type="range" 
+                            min="1" max="19" 
+                            value={num} 
+                            onChange={e => { 
+                                setNum(parseInt(e.target.value)); 
+                                setAutoPlay(false); 
+                            }}
+                            className={`w-full ${isDesktop ? 'h-6' : 'h-8'} rounded-full appearance-none outline-none relative z-10`}
+                            style={{
+                                background: `linear-gradient(to right, #6d28d9 0%, #8b5cf6 ${(num-1)/18 * 100}%, #e0e7ff ${(num-1)/18 * 100}%, #e0e7ff 100%)`
+                            }}
+                        />
+                        <div className={`relative w-full ${isDesktop ? 'h-10 mt-6' : 'h-12 mt-8'}`}>
+                           {[1, 9, 10, 16, 19].map(m => (
+                               <div 
+                                    key={m} 
+                                    className={`absolute ${isDesktop ? 'text-2xl' : 'text-3xl'} font-black cursor-pointer transition-colors ${num === m ? 'text-indigo-700 scale-110' : 'text-indigo-300 hover:text-indigo-500'}`} 
+                                    style={{ left: `${((m-1)/18)*100}%`, transform: 'translateX(-50%)' }} 
+                                    onClick={() => { setNum(m); setAutoPlay(false); }}
+                               >
+                                   {m}
+                               </div>
+                           ))}
+                        </div>
+                    </div>
+                </div>
+            );
+
+            const renderInfoPanel = () => (
+                <div className={`bg-white/60 backdrop-blur-md rounded-[3rem] ${isDesktop ? 'p-8' : 'p-10'} border-4 border-white shadow-[0_8px_30px_rgb(0,0,0,0.03)] w-full flex items-center justify-between flex-shrink-0`}>
+                    <div>
+                        <div className={`${isDesktop ? 'text-lg' : 'text-2xl'} font-black text-indigo-400 uppercase tracking-widest mb-2`}>Current Discovery</div>
+                        <div className={`${isDesktop ? 'text-5xl' : 'text-6xl'} font-black text-indigo-950`}>{num} dots</div>
+                    </div>
+                    <div className="text-right">
+                        <div className={`${isDesktop ? 'text-3xl' : 'text-4xl'} font-black text-indigo-600 mb-3`}>{info.eq}</div>
+                        <div className={`${isDesktop ? 'text-xl px-6 py-2' : 'text-2xl px-8 py-3'} font-bold ${isSpecial ? 'bg-indigo-600 text-white shadow-md' : 'bg-indigo-50 text-indigo-500'} rounded-full inline-block transition-colors`}>
+                            {info.title}
+                        </div>
+                    </div>
+                </div>
+            );
+
+            const renderChallengePanel = () => (
+                <div className="bg-gradient-to-br from-indigo-50 to-white p-8 rounded-[3rem] shadow-sm border border-indigo-100 text-center relative overflow-hidden flex-shrink-0">
+                    <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-indigo-300 via-purple-300 to-indigo-300"></div>
+                    <h3 className="text-3xl font-black text-indigo-950 mb-4">Ready for a challenge?</h3>
+                    <p className="text-indigo-700 font-bold text-2xl px-8 py-4 bg-white inline-block rounded-3xl shadow-sm border border-indigo-50">
+                        Drag to a number that creates a <span className="text-violet-600 border-b-4 border-violet-300 capitalize">{goal}</span>.
+                    </p>
+                </div>
+            );
+
+            const renderBottomButtons = () => (
+                <div className="flex gap-6 justify-between w-full flex-shrink-0">
+                    <button 
+                        onClick={() => setNum(1)} 
+                        className={`w-24 h-24 ${isDesktop ? 'text-4xl' : 'text-5xl'} rounded-[2rem] bg-white border-4 border-white shadow-sm text-gray-400 hover:text-indigo-600 hover:shadow-md hover:-translate-y-1 flex items-center justify-center transition-all`}
+                        title="Reset"
+                    >
+                        <i className="fas fa-undo"></i>
+                    </button>
+                    <button 
+                        onClick={() => setAutoPlay(!autoPlay)} 
+                        className={`w-24 h-24 ${isDesktop ? 'text-4xl' : 'text-5xl'} rounded-[2rem] border-4 border-white shadow-sm flex items-center justify-center transition-all hover:-translate-y-1 ${autoPlay ? 'bg-indigo-600 text-white shadow-md' : 'bg-white text-indigo-600 hover:shadow-md'}`}
+                        title={autoPlay ? "Pause Explore" : "Auto Explore"}
+                    >
+                        <i className={`fas ${autoPlay ? 'fa-pause' : 'fa-play'}`}></i>
+                    </button>
+                    <button 
+                        onClick={() => { if(num < 19) setPredictMode(true); }} 
+                        className={`flex-1 h-24 ${isDesktop ? 'text-3xl' : 'text-4xl'} rounded-[2rem] bg-indigo-600 text-white font-black shadow-[0_8px_20px_rgba(79,70,229,0.3)] hover:bg-indigo-700 hover:shadow-[0_12px_25px_rgba(79,70,229,0.4)] hover:-translate-y-1 transition-all flex items-center justify-center gap-4`}
+                    >
+                        <i className="fas fa-lightbulb"></i> Predict Next
+                    </button>
+                </div>
+            );
+
+            const renderAiHint = () => (
+                <>
+                    <button 
+                        onClick={() => setShowAiHint(!showAiHint)}
+                        className={`absolute ${isDesktop ? 'bottom-12 right-12 w-24 h-24 text-6xl' : 'bottom-16 right-12 w-28 h-28 text-7xl'} bg-white rounded-[2rem] shadow-[0_10px_30px_rgba(0,0,0,0.15)] flex items-center justify-center border-4 border-indigo-50 hover:scale-110 hover:-rotate-12 transition-all z-[90]`}
+                    >
+                        🤖
+                    </button>
+
+                    {showAiHint && (
+                        <div className={`absolute ${isDesktop ? 'bottom-40 right-12 w-[500px] p-10' : 'bottom-48 right-12 w-[600px] p-12'} bg-white rounded-[3rem] shadow-[0_20px_50px_rgba(0,0,0,0.2)] border-4 border-indigo-50 z-[95] transform origin-bottom-right transition-all`}>
+                            <div className="flex items-center gap-6 mb-8 pb-8 border-b-2 border-gray-100">
+                                <div className={`${isDesktop ? 'w-24 h-24 text-5xl' : 'w-28 h-28 text-6xl'} bg-indigo-50 rounded-2xl flex items-center justify-center`}>🤖</div>
+                                <div>
+                                    <h4 className={`font-black text-indigo-950 ${isDesktop ? 'text-4xl' : 'text-5xl'}`}>AI Mentor</h4>
+                                    <p className={`${isDesktop ? 'text-2xl' : 'text-3xl'} font-bold text-indigo-400 mt-2`}>Want a hint?</p>
+                                </div>
+                            </div>
+                            <div className="flex flex-col gap-4">
+                                <button className={`text-left ${isDesktop ? 'text-2xl p-6' : 'text-3xl p-8'} bg-gray-50 hover:bg-indigo-50 rounded-2xl text-gray-700 font-bold transition-colors`} onClick={() => speak(`The number ${num} is special. If you look closely, you can see how the dots arrange themselves to create symmetry.`)}>Why did {num} become this shape?</button>
+                                <button className={`text-left ${isDesktop ? 'text-2xl p-6' : 'text-3xl p-8'} bg-gray-50 hover:bg-indigo-50 rounded-2xl text-gray-700 font-bold transition-colors`} onClick={() => { setNum(9); setShowAiHint(false); }}>Show me a square</button>
+                                <button className={`text-left ${isDesktop ? 'text-2xl p-6' : 'text-3xl p-8'} bg-gray-50 hover:bg-indigo-50 rounded-2xl text-gray-700 font-bold transition-colors`} onClick={() => { setNum(10); setShowAiHint(false); }}>Show me a triangle</button>
+                                <button className={`text-left ${isDesktop ? 'text-2xl p-6' : 'text-3xl p-8'} bg-gray-50 hover:bg-indigo-50 rounded-2xl text-gray-700 font-bold transition-colors`} onClick={() => { setNum(19); setShowAiHint(false); }}>What makes 19 special?</button>
+                            </div>
+                        </div>
+                    )}
+                </>
+            );
+
+            return (
+                <div className="w-screen h-[100dvh] bg-[#1e1e24] overflow-hidden relative">
+                    <div 
+                        className="bg-[#f8f7fb] absolute top-1/2 left-1/2 flex shadow-2xl"
+                        style={{
+                            width: isDesktop ? 1600 : 900,
+                            height: isDesktop ? 900 : 1600,
+                            transform: `translate(-50%, -50%) scale(${scale})`,
+                            transformOrigin: 'center center',
+                            flexDirection: isDesktop ? 'row' : 'column',
+                            padding: isDesktop ? '48px' : '32px',
+                            gap: isDesktop ? '48px' : '32px'
+                        }}
+                    >
+                        {isDesktop ? (
+                            <>
+                                <div className="flex-1 flex flex-col h-full w-full">
+                                    {renderHeader()}
+                                    {renderCanvas()}
+                                </div>
+                                <div className="w-[500px] flex flex-col justify-between h-full flex-shrink-0">
+                                    {renderControls()}
+                                    {renderInfoPanel()}
+                                    {renderChallengePanel()}
+                                    {renderBottomButtons()}
+                                </div>
+                            </>
+                        ) : (
+                            <>
+                                {renderHeader()}
+                                {renderCanvas()}
+                                {renderControls()}
+                                {renderInfoPanel()}
+                                {renderBottomButtons()}
+                            </>
+                        )}
+                        
+                        {renderAiHint()}
+                        
+                        {predictMode && (
+                            <div className="absolute inset-0 bg-white/90 backdrop-blur-md z-[100] flex items-center justify-center p-12 flex-col duration-300 rounded-[2rem]">
+                                <h3 className="text-7xl font-black text-indigo-950 mb-8 text-center leading-tight">What shape will <span className="text-violet-600">{num + 1}</span> dots make?</h3>
+                                <p className="text-indigo-600 font-bold text-4xl mb-12 bg-indigo-50 px-10 py-4 rounded-full border border-indigo-100">Make a prediction!</p>
+                                <div className="grid grid-cols-2 gap-8 w-full max-w-3xl">
+                                    {['Square', 'Triangle', 'Hexagon', 'Other'].map(opt => (
+                                        <button 
+                                            key={opt}
+                                            className="py-10 px-12 rounded-[2.5rem] bg-white border-4 border-indigo-100 text-indigo-900 font-black text-5xl shadow-sm hover:bg-indigo-50 hover:border-indigo-400 hover:-translate-y-2 transition-all active:scale-95"
+                                            onClick={() => {
+                                                setPredictMode(false);
+                                                setNum(num + 1);
+                                                setTimeout(() => {
+                                                    setDiscovery(`Good guess! It's a ${infoForNext.type}!`);
+                                                }, 800);
+                                            }}
+                                        >
+                                            {opt}
+                                        </button>
+                                    ))}
+                                </div>
+                                <button className="mt-16 text-gray-400 font-bold text-3xl hover:text-gray-600 transition-colors" onClick={() => setPredictMode(false)}>Cancel Prediction</button>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
